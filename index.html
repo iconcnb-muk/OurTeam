@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ডাকবাংলা ওয়ার্ড হিসাব</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--tx:#1d2a22;--mu:#6b7a70;--pr:#1f7a4d;--ln:#dde3dc;--bad:#c0392b;--ok:#1f7a4d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--card:#1b241f;--tx:#e6ede8;--mu:#93a39a;--pr:#3fb27a;--ln:#2c3a32;--bad:#ff7b6b;--ok:#4ec98c;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans Bengali","Kalpurush",system-ui,sans-serif;font-size:15px;padding-bottom:70px}
+header{background:var(--pr);color:#fff;padding:14px 16px;font-weight:700;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+main{padding:12px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:12px}
+h3{margin:0 0 8px;font-size:16px}
+input,select{width:100%;padding:10px;margin:4px 0 8px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+button{background:var(--pr);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;font-weight:600}
+button.g{background:transparent;color:var(--bad);padding:4px 8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;color:var(--mu);border-radius:0;padding:12px 2px;font-size:13px}
+nav button.on{color:var(--pr);border-top:3px solid var(--pr)}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}.mu{color:var(--mu);font-size:13px}
+.row{display:flex;gap:8px}.pdfmode{--tx:#000;--bg:#fff;--card:#fff;--ln:#bbb;--mu:#444;--bad:#b00;--ok:#060}.pdfmode .w{overflow:visible}.pdfmode #rptbox{width:max-content;min-width:700px;max-width:none}.pdfmode #app{width:max-content;min-width:700px;max-width:none}nav button{font-size:12px!important}@media print{header,nav,.ctl{display:none!important}body{background:#fff;color:#000}.card{border:0}:root{--tx:#000;--bg:#fff;--card:#fff;--ln:#bbb;--mu:#444;--bad:#b00;--ok:#060}}.row>*{flex:1}
+</style><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f7a4d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+</head><body>
+<header><span>ডাকবাংলা ওয়ার্ড — ইয়ানত ও ফান্ড হিসাব</span><button onclick="pdfPage()" style="background:#fff;color:var(--pr);padding:6px 12px;font-size:13px">PDF</button></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='dakbangla_ward_v1';let mem=null;
+const dflt=()=>({start:new Date().toISOString().slice(0,7),members:[],funds:[{id:'m',name:'মাসিক ইয়ানত'},{id:'f1',name:'নির্বাচনী ফান্ড'},{id:'f2',name:'শহীদ ফান্ড'},{id:'f3',name:'বিশেষ ফান্ড'},{id:'f4',name:'যাকাত ফান্ড'},{id:'f5',name:'এককালীন/বার্ষিক ফান্ড'}],pledges:{},pays:[],remits:[],exps:[],quota:0});
+function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return mem||dflt()}
+function save(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let S=load();S.remits=S.remits||[];S.exps=S.exps||[];S.quota=S.quota||0;let tab='pay',rm=new Date().toISOString().slice(0,7);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const bn=n=>Number(n||0).toLocaleString('bn-BD');
+const $=id=>document.getElementById(id);
+const mdiff=(a,b)=>{const[y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return Math.max(0,(y2-y1)*12+m2-m1+1)};
+const mname=id=>(S.members.find(m=>m.id===id)||{}).name||'?';
+const fname=id=>(S.funds.find(f=>f.id===id)||{}).name||'?';
+const tabs=[['pay','আদায়'],['mem','সদস্য'],['fund','ফান্ড'],['org','সংগঠন'],['rpt','রিপোর্ট'],['bak','ব্যাকআপ']];
+function go(t){tab=t;render()}
+function render(){
+$('nav').innerHTML=tabs.map(t=>`<button class="${t[0]==tab?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('');
+$('app').innerHTML=({pay:vPay,mem:vMem,fund:vFund,org:vOrg,rep:vRep,rpt:vRpt,bak:vBak})[tab]()}
+function opts(a){return a.map(x=>`<option value="${x.id}">${x.name}</option>`).join('')}
+function vPay(){
+if(!S.members.length)return`<div class="card">আগে "সদস্য" ট্যাবে সদস্য যোগ করুন।</div>`;
+const list=[...S.pays].reverse().slice(0,60).map(p=>`<tr><td>${p.date}<br><span class="mu">${mname(p.mid)}</span></td><td>${fname(p.fid)}</td><td>${bn(p.amt)}</td><td><button class="g" style="color:var(--pr)" onclick="ed('pay','${p.id}')">✎</button><button class="g" onclick="delPay('${p.id}')">✕</button></td></tr>`).join('');
+return`<div class="card"><h3>নতুন আদায়</h3>
+<select id="pm">${opts(S.members)}</select><select id="pf">${opts(S.funds)}</select>
+<div class="row"><input id="pa" type="number" inputmode="numeric" placeholder="টাকা"><input id="pd" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+<input id="pr" placeholder="রশিদ নং (ঐচ্ছিক)"><button onclick="addPay()">সংরক্ষণ</button></div>
+<div class="card"><h3>সাম্প্রতিক আদায়</h3><div class="w"><table>${list||'<tr><td>এখনো কিছু নেই</td></tr>'}</table></div></div>`}
+function addPay(){const a=+$('pa').value;if(!a||a<=0)return alert('টাকার পরিমাণ লিখুন');
+S.pays.push({id:uid(),mid:$('pm').value,fid:$('pf').value,amt:a,date:$('pd').value,rcpt:$('pr').value});save();render()}
+function delPay(id){const p=S.pays.find(x=>x.id==id);if(p&&p.amt>hand(p.fid))return alert('এই আদায় মুছলে হাতের টাকা মাইনাসে চলে যাবে। আগে সংগঠনকে প্রদান বা খরচের এন্ট্রি ঠিক করুন।');if(confirm('মুছে ফেলবেন?')){S.pays=S.pays.filter(p=>p.id!=id);save();render()}}
+function vMem(){
+const l=S.members.map(m=>`<tr><td>${m.name}<br><span class="mu">${m.role||''}</span></td><td>${bn(m.amt)}</td><td><button class="g" style="color:var(--pr)" onclick="ed('mem','${m.id}')">✎</button><button class="g" onclick="delMem('${m.id}')">✕</button></td></tr>`).join('');
+return`<div class="card"><h3>সদস্য যোগ</h3><input id="mn" placeholder="নাম"><input id="mr" placeholder="দায়িত্ব (সভাপতি, সেক্রেটারি...)">
+<input id="ma" type="number" inputmode="numeric" placeholder="মাসিক ইয়ানত (টাকা)">
+<button onclick="addMem()">যোগ করুন</button></div>
+<div class="card"><h3>সদস্য তালিকা (${bn(S.members.length)})</h3><div class="w"><table><tr><th>নাম/দায়িত্ব</th><th>মাসিক</th><th></th></tr>${l}</table></div></div>
+<div class="card"><h3>হিসাব শুরুর মাস</h3><input id="sm" type="month" value="${S.start}" onchange="S.start=this.value;save()"><div class="mu">এই মাস থেকে মাসিক ইয়ানত ধার্য গণনা হবে।</div></div>`}
+function addMem(){const n=$('mn').value.trim();if(!n)return alert('নাম লিখুন');
+S.members.push({id:uid(),name:n,role:$('mr').value.trim(),amt:+$('ma').value||0});save();render()}
+function delMem(id){if(confirm('সদস্য ও তার সব আদায় মুছে যাবে। নিশ্চিত?')){S.members=S.members.filter(m=>m.id!=id);S.pays=S.pays.filter(p=>p.mid!=id);save();render()}}
+function vFund(){
+if(!S.members.length)return`<div class="card">আগে সদস্য যোগ করুন।</div>`;
+const nm=S.funds.filter(f=>f.id!='m');
+const pl=S.members.map(m=>`<tr><td>${m.name}</td>${nm.map(f=>`<td><input style="width:80px;margin:0" type="number" inputmode="numeric" value="${S.pledges[m.id+'|'+f.id]||''}" onchange="setPl('${m.id}','${f.id}',this.value)"></td>`).join('')}</tr>`).join('');
+return`<div class="card"><h3>নতুন ফান্ড</h3><input id="fn" placeholder="ফান্ডের নাম"><button onclick="addFund()">যোগ করুন</button></div>
+<div class="card"><h3>প্রতিশ্রুতি (সদস্যভেদে)</h3><div class="w"><table><tr><th>সদস্য</th>${nm.map(f=>`<th>${f.name}</th>`).join('')}</tr>${pl}</table></div></div>`}
+function setPl(m,f,v){S.pledges[m+'|'+f]=+v||0;save()}
+function addFund(){const n=$('fn').value.trim();if(!n)return;S.funds.push({id:uid(),name:n});save();render()}
+function calc(mid,m){const mo=S.members.find(x=>x.id===mid);const k=mdiff(S.start,m);
+const paidTo=S.pays.filter(p=>p.mid==mid&&p.fid=='m'&&p.date.slice(0,7)<=m).reduce((s,p)=>s+p.amt,0);
+const paidM=S.pays.filter(p=>p.mid==mid&&p.fid=='m'&&p.date.slice(0,7)==m).reduce((s,p)=>s+p.amt,0);
+return{amt:mo.amt,paidM,bal:mo.amt*k-paidTo}}
+function vRep(){
+const pv=prevM(rm);const ofs=S.funds.filter(f=>f.id!='m');const tpl=ofs.reduce((s,f)=>s+S.members.reduce((a,m)=>a+(S.pledges[m.id+'|'+f.id]||0),0),0),tpd=ofs.reduce((s,f)=>s+sm(S.pays,p=>p.fid==f.id),0);let tA=0,tP=0,tB=0,tAd=0;
+const rows=S.members.map(m=>{const c=calc(m.id,rm);tA+=c.amt;tP+=c.paidM;c.bal>0?tB+=c.bal:tAd-=c.bal;
+const pb=calc(m.id,pv).bal;return`<tr><td>${m.name}</td><td>${bn(c.amt)}</td><td>${st(pb)}</td><td>${bn(c.paidM)}</td><td class="${c.bal>0?'bad':'ok'}">${c.bal>0?'বকেয়া '+bn(c.bal):c.bal<0?'অগ্রিম '+bn(-c.bal):'—'}</td></tr>`}).join('');
+const fr=S.funds.filter(f=>f.id!='m').map(f=>{const pl=S.members.reduce((s,m)=>s+(S.pledges[m.id+'|'+f.id]||0),0);const pd=S.pays.filter(p=>p.fid==f.id).reduce((s,p)=>s+p.amt,0);
+return`<tr><td>${f.name}</td><td>${bn(pl)}</td><td>${bn(pd)}</td><td class="${pl-pd>0?'bad':'ok'}">${bn(pl-pd)}</td></tr>`}).join('');
+const all=S.pays.filter(p=>p.date.slice(0,7)==rm).reduce((s,p)=>s+p.amt,0);
+return`<div class="card"><h3>${ml(rm)} মাসের মাসিক ইয়ানতের হিসাব</h3><input type="month" value="${rm}" onchange="rm=this.value;render()">
+<div class="w"><table><tr><th>সদস্য</th><th>ধার্য</th><th>বিগত মাস পর্যন্ত</th><th>আদায়</th><th>চলতি অবস্থা</th></tr>${rows}
+<tr><th>মোট</th><th>${bn(tA)}</th><th></th><th>${bn(tP)}</th><th>${bn(tB)} বকেয়া / ${bn(tAd)} অগ্রিম</th></tr></table></div></div>
+<div class="card"><h3>অন্যান্য ফান্ডভিত্তিক রিপোর্ট (প্রতিশ্রুতি বনাম আদায়)</h3><div class="w"><table><tr><th>ফান্ড</th><th>প্রতিশ্রুতি</th><th>আদায়</th><th>বাকি</th></tr>${fr}<tr><th>মোট</th><th>${bn(tpl)}</th><th>${bn(tpd)}</th><th class="${tpl-tpd>0?'bad':'ok'}">${bn(tpl-tpd)}</th></tr></table></div></div>
+<div class="card"><h3>${ml(rm)} মাসের সারসংক্ষেপ (সব ফান্ড)</h3><table><tr><td>বিগত মাস (${ml(pv)}) পর্যন্ত হাতে উদ্বৃত্ত</td><td>${bn(sums(pv).c-sums(pv).e-sums(pv).r)}</td></tr><tr><td>বিগত মাস পর্যন্ত সংগঠনের নেসাব (বকেয়া/অগ্রিম)</td><td>${st(orgBal(pv))}</td></tr><tr><td>এ মাসে মোট আদায়</td><td>${bn(all)}</td></tr><tr><td>এ মাসে খরচ</td><td>${bn(sums(rm,1).e)}</td></tr><tr><td>এ মাসে সংগঠনকে দেয়া</td><td>${bn(sums(rm,1).r)}</td></tr><tr><td>সংগঠনের মাসিক ইয়ানত নেসাব (${bn(S.quota)})</td><td class="${orgBal(rm)>0?'bad':'ok'}">${orgBal(rm)>0?'বকেয়া '+bn(orgBal(rm)):orgBal(rm)<0?'অগ্রিম '+bn(-orgBal(rm)):'পরিশোধিত'}</td></tr><tr><th>এ মাস পর্যন্ত হাতে উদ্বৃত্ত</th><th class="ok">${bn(sums(rm).c-sums(rm).e-sums(rm).r)}</th></tr></table></div>`}
+function orgBal(m){const d=S.quota*mdiff(S.start,m);const p=S.remits.filter(x=>x.fid=='m'&&x.date.slice(0,7)<=m).reduce((s,x)=>s+x.amt,0);return d-p}
+function sums(m,ex){const f=d=>!m||(ex?d.slice(0,7)==m:d.slice(0,7)<=m);const t=a=>a.filter(x=>f(x.date)).reduce((s,x)=>s+x.amt,0);return{c:t(S.pays),e:t(S.exps),r:t(S.remits)}}
+function vOrg(){const s=sums();
+const fr=S.funds.map(f=>{const c=S.pays.filter(p=>p.fid==f.id).reduce((a,p)=>a+p.amt,0),r=S.remits.filter(x=>x.fid==f.id).reduce((a,p)=>a+p.amt,0);return`<tr><td>${f.name}</td><td>${bn(c)}</td><td>${bn(r)}</td><td class="ok">${bn(c-r)}</td></tr>`}).join('');
+const rl=[...S.remits].reverse().slice(0,30).map(x=>`<tr><td>${x.date}<br><span class="mu">${x.note||''}</span></td><td>${fname(x.fid)}</td><td>${bn(x.amt)}</td><td><button class="g" style="color:var(--pr)" onclick="ed('rem','${x.id}')">✎</button><button class="g" onclick="delRem('${x.id}')">✕</button></td></tr>`).join('');
+const el=[...S.exps].reverse().slice(0,30).map(x=>`<tr><td>${x.date}</td><td>${x.note||''}</td><td>${bn(x.amt)}</td><td><button class="g" style="color:var(--pr)" onclick="ed('exp','${x.id}')">✎</button><button class="g" onclick="delExp('${x.id}')">✕</button></td></tr>`).join('');
+const td=new Date().toISOString().slice(0,10);const ob=orgBal(td.slice(0,7));
+return`<div class="card"><h3>সংগঠনের মাসিক ইয়ানত নেসাব</h3><input type="number" inputmode="numeric" placeholder="প্রতি মাসে সংগঠনকে দেয় (টাকা)" value="${S.quota||''}" onchange="S.quota=+this.value||0;save();render()"><div class="${ob>0?'bad':'ok'}">${S.start} থেকে এখন পর্যন্ত: ${ob>0?'বকেয়া '+bn(ob):ob<0?'অগ্রিম '+bn(-ob):'পরিশোধিত'}</div><div class="mu">নিচে "সংগঠনকে প্রদান"-এ ফান্ড হিসেবে "মাসিক ইয়ানত" বেছে দিলে এই নেসাবে জমা হবে।</div></div>
+<div class="card"><h3>হাতে উদ্বৃত্ত (এখন পর্যন্ত)</h3><table><tr><td>মোট আদায়</td><td>${bn(s.c)}</td></tr><tr><td>ওয়ার্ডের খরচ</td><td>${bn(s.e)}</td></tr><tr><td>সংগঠনকে দেয়া</td><td>${bn(s.r)}</td></tr><tr><th>হাতে উদ্বৃত্ত</th><th class="ok">${bn(s.c-s.e-s.r)}</th></tr></table></div>
+<div class="card"><h3>সংগঠনকে প্রদান</h3><select id="rf">${opts(S.funds)}</select><div class="row"><input id="ra" type="number" inputmode="numeric" placeholder="টাকা"><input id="rd" type="date" value="${td}"></div><input id="rn" placeholder="নোট/রশিদ (ঐচ্ছিক)"><button onclick="addRem()">সংরক্ষণ</button><div class="w"><table>${rl}</table></div></div>
+<div class="card"><h3>ওয়ার্ডের খরচ</h3><input id="en" placeholder="খরচের বিবরণ"><div class="row"><input id="ea" type="number" inputmode="numeric" placeholder="টাকা"><input id="ed" type="date" value="${td}"></div><button onclick="addExp()">সংরক্ষণ</button><div class="w"><table>${el}</table></div></div>
+<div class="card"><h3>ফান্ডভিত্তিক: আদায় ও প্রদান</h3><div class="w"><table><tr><th>ফান্ড</th><th>আদায়</th><th>দেয়া</th><th>হাতে</th></tr>${fr}<tr><th>মোট</th><th>${bn(s.c)}</th><th>${bn(s.r)}</th><th class="ok">${bn(s.c-s.r)}</th></tr></table></div><div class="mu">খরচ শুধু মোট উদ্বৃত্ত থেকে বাদ যায়।</div></div>`}
+function hand(fid){const s=sums(),o=s.c-s.e-s.r;if(!fid)return o;const c=S.pays.filter(p=>p.fid==fid).reduce((a,p)=>a+p.amt,0),r=S.remits.filter(x=>x.fid==fid).reduce((a,p)=>a+p.amt,0);return Math.min(o,c-r)}
+function addRem(){const a=+$('ra').value;const h=hand($('rf').value);if(a>h)return alert('এই ফান্ডে হাতে মাত্র '+bn(Math.max(h,0))+' টাকা আছে। এর বেশি সংগঠনকে দেওয়া যাবে না।');if(!a||a<=0)return alert('টাকা লিখুন');S.remits.push({id:uid(),fid:$('rf').value,amt:a,date:$('rd').value,note:$('rn').value});save();render()}
+function addExp(){const a=+$('ea').value;const h=hand();if(a>h)return alert('হাতে মাত্র '+bn(Math.max(h,0))+' টাকা আছে। এর বেশি খরচ করা যাবে না।');if(!a||a<=0)return alert('টাকা লিখুন');S.exps.push({id:uid(),amt:a,date:$('ed').value,note:$('en').value});save();render()}
+function delRem(id){if(confirm('মুছে ফেলবেন?')){S.remits=S.remits.filter(x=>x.id!=id);save();render()}}
+function delExp(id){if(confirm('মুছে ফেলবেন?')){S.exps=S.exps.filter(x=>x.id!=id);save();render()}}
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function sel(id,a,v){return`<select id="${id}">${a.map(f=>`<option value="${f.id}" ${f.id==v?'selected':''}>${esc(f.name)}</option>`).join('')}</select>`}
+function ed(k,id){const x=({pay:S.pays,rem:S.remits,exp:S.exps,mem:S.members})[k].find(y=>y.id==id);if(!x)return;
+const L=(t,h)=>`<div class="mu">${t}</div>${h}`;let h;
+if(k=='mem')h=L('নাম',`<input id="e1" value="${esc(x.name)}">`)+L('দায়িত্ব',`<input id="e2" value="${esc(x.role)}">`)+L('মাসিক ইয়ানত',`<input id="e3" type="number" inputmode="numeric" value="${x.amt}">`);
+else{h=(k=='pay'?L('সদস্য',sel('e1',S.members,x.mid)):'')+(k!='exp'?L('ফান্ড',sel('e2',S.funds,x.fid)):'')+L('টাকা',`<input id="e3" type="number" inputmode="numeric" value="${x.amt}">`)+L('তারিখ',`<input id="e4" type="date" value="${x.date}">`)+L(k=='pay'?'রশিদ নং':'নোট/বিবরণ',`<input id="e5" value="${esc(k=='pay'?x.rcpt:x.note)}">`)}
+const o=document.createElement('div');o.id='ov';o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9;overflow:auto;padding:20px 12px';
+o.innerHTML=`<div class="card" style="max-width:420px;margin:auto"><h3>এন্ট্রি সম্পাদনা</h3>${h}<div class="row"><button onclick="saveEd('${k}','${id}')">আপডেট</button><button style="background:var(--mu)" onclick="closeEd()">বাতিল</button></div></div>`;document.body.appendChild(o)}
+function closeEd(){const o=$('ov');if(o)o.remove()}
+function okBal(){const s=sums();if(s.c-s.e-s.r<0)return false;return S.funds.every(f=>S.pays.filter(p=>p.fid==f.id).reduce((a,p)=>a+p.amt,0)-S.remits.filter(r=>r.fid==f.id).reduce((a,p)=>a+p.amt,0)>=0)}
+function saveEd(k,id){const x=({pay:S.pays,rem:S.remits,exp:S.exps,mem:S.members})[k].find(y=>y.id==id);const old={...x};
+if(k=='mem'){const n=$('e1').value.trim();if(!n)return alert('নাম লিখুন');Object.assign(x,{name:n,role:$('e2').value.trim(),amt:+$('e3').value||0})}
+else{const a=+$('e3').value;if(!a||a<=0)return alert('টাকা লিখুন');const d=$('e4').value;if(!d)return alert('তারিখ দিন');
+Object.assign(x,{amt:a,date:d});if(k=='pay'){x.mid=$('e1').value;x.rcpt=$('e5').value}else x.note=$('e5').value;if(k!='exp')x.fid=$('e2').value;
+if(!okBal()){Object.assign(x,old);return alert('এই পরিবর্তনে হাতের টাকা মাইনাসে চলে যাবে, তাই করা গেল না।')}}
+save();closeEd();render()}
+const R={t:'monthly',m:new Date().toISOString().slice(0,7),from:'',to:'',mid:'',fid:'m',m1:'',m2:''};
+const sm=(a,f)=>a.filter(f).reduce((s,x)=>s+x.amt,0);
+const T=(h,r,f)=>`<div class="w"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${h.length}">কোনো তথ্য নেই</td></tr>`}${f?`<tr>${f.map(c=>`<th>${c}</th>`).join('')}</tr>`:''}</table></div>`;
+const sel2=(a,v,k)=>`<select onchange="R.${k}=this.value;render()">${a.map(x=>`<option value="${x.id}" ${x.id==v?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+const st=b=>b>0?`<span class="bad">বকেয়া ${bn(b)}</span>`:b<0?`<span class="ok">অগ্রিম ${bn(-b)}</span>`:'—';
+function vRpt(){
+const td=new Date().toISOString().slice(0,10);if(!R.from)R.from=S.start+'-01';if(!R.to)R.to=td;if(!R.mid&&S.members[0])R.mid=S.members[0].id;
+if(!S.members.length)return`<div class="card">আগে সদস্য যোগ করুন।</div>`;
+const N={monthly:'মাসিক রিপোর্ট (সদস্য ও ফান্ড)',cmpM:'তুলনা: মাসভিত্তিক (একাধিক মাস)',cmpP:'তুলনা: ব্যক্তিভিত্তিক (একাধিক মাস)',cmpF:'তুলনা: ফান্ড × মাস',cmpMM:'তুলনা: সদস্য × মাস (ইয়ানত)',due:'বকেয়া ও অগ্রিম তালিকা',person:'সদস্যের ব্যক্তিগত হিসাব',period:'সদস্য × ফান্ড আদায় বিবরণ',fund:'ফান্ডভিত্তিক বিবরণ',remit:'সংগঠনকে প্রদান বিবরণ',exp:'খরচ বিবরণ',sum:'আয়-ব্যয় ও উদ্বৃত্ত সারসংক্ষেপ'};
+const inR=d=>d>=R.from&&d<=R.to;const mo=['monthly','due','person'].includes(R.t),mr=R.t.startsWith('cmp');if(!R.m1)R.m1=S.start;if(!R.m2)R.m2=td.slice(0,7);let M=[];if(mr){let a=R.m1,z=R.m2;if(a>z)[a,z]=[z,a];for(let k=a;k<=z&&M.length<60;k=nextM(k))M.push(k)}
+let c=`<div class="ctl"><select onchange="R.t=this.value;render()">${Object.keys(N).map(k=>`<option value="${k}" ${k==R.t?'selected':''}>${N[k]}</option>`).join('')}</select>`;
+c+=mr?`<div class="row"><input type="month" value="${R.m1}" onchange="R.m1=this.value;render()"><input type="month" value="${R.m2}" onchange="R.m2=this.value;render()"></div>`:mo?`<input type="month" value="${R.m}" onchange="R.m=this.value;render()">`:`<div class="row"><input type="date" value="${R.from}" onchange="R.from=this.value;render()"><input type="date" value="${R.to}" onchange="R.to=this.value;render()"></div>`;
+if(R.t=='person')c+=sel2(S.members,R.mid,'mid');if(R.t=='fund')c+=sel2(S.funds,R.fid,'fid');
+c+=`<button onclick="pdfSave()">PDF ডাউনলোড</button></div>`;
+let b='';
+if(R.t=='monthly'){rm=R.m;b=vRep().replace(/<input type="month"[^>]*>/,'')}
+else if(mr){b=cmp(M)}
+else if(R.t=='due'){const rows=S.members.map(m=>({m,c:calc(m.id,R.m)}));const d=rows.filter(x=>x.c.bal>0).sort((a,b)=>b.c.bal-a.c.bal),a=rows.filter(x=>x.c.bal<0);
+b=T(['ক্রম','সদস্য','মাসিক','বাকি মাস','বকেয়া'],d.map((x,i)=>[bn(i+1),x.m.name,bn(x.c.amt),x.c.amt?bn(Math.round(x.c.bal/x.c.amt*10)/10):'—',bn(x.c.bal)]),['','মোট বকেয়া','','',bn(d.reduce((s,x)=>s+x.c.bal,0))])+'<h3 style="margin-top:14px">অগ্রিম প্রদানকারী</h3>'+T(['সদস্য','অগ্রিম'],a.map(x=>[x.m.name,bn(-x.c.bal)]),['মোট অগ্রিম',bn(-a.reduce((s,x)=>s+x.c.bal,0))])+`<div class="mu">${R.m} মাস পর্যন্ত। বকেয়া নেই: ${bn(rows.length-d.length-a.length)} জন</div>`}
+else if(R.t=='person'){const m=S.members.find(x=>x.id==R.mid);if(!m)return c;let[y,q]=S.start.split('-').map(Number);const n=mdiff(S.start,R.m),r=[];let cu=0;
+for(let i=0;i<n;i++){const k=y+'-'+String(q).padStart(2,'0');const p=sm(S.pays,x=>x.mid==m.id&&x.fid=='m'&&(x.date.slice(0,7)==k||(i==0&&x.date.slice(0,7)<k)));cu+=m.amt-p;r.push([k,bn(m.amt),bn(p),st(cu)]);q++;if(q>12){q=1;y++}}
+b=`<b>${esc(m.name)}</b> <span class="mu">${esc(m.role||'')}</span>`+T(['মাস','ধার্য','আদায়','অবস্থা'],r,['মোট',bn(m.amt*n),bn(r.reduce((s,x)=>s+Number(String(x[2]).replace(/[^0-9]/g,'')||0),0)),st(cu)])+'<h3 style="margin-top:14px">অন্যান্য ফান্ড</h3>'+(()=>{const X=S.funds.filter(f=>f.id!='m').map(f=>({f,pl:S.pledges[m.id+'|'+f.id]||0,pd:sm(S.pays,x=>x.mid==m.id&&x.fid==f.id)}));const tl=X.reduce((a,x)=>a+x.pl,0),tp=X.reduce((a,x)=>a+x.pd,0);return T(['ফান্ড','প্রতিশ্রুতি','আদায়','অবস্থা (বকেয়া/অগ্রিম)'],X.map(x=>[x.f.name,bn(x.pl),bn(x.pd),st(x.pl-x.pd)]),['মোট',bn(tl),bn(tp),st(tl-tp)])})()}
+else if(R.t=='period'){const r=S.members.map(m=>{const v=S.funds.map(f=>sm(S.pays,x=>x.mid==m.id&&x.fid==f.id&&inR(x.date)));return[m.name,...v.map(bn),bn(v.reduce((a,b)=>a+b,0))]});
+const ft=S.funds.map(f=>sm(S.pays,x=>x.fid==f.id&&inR(x.date)));b=T(['সদস্য',...S.funds.map(f=>f.name),'মোট'],r,['মোট',...ft.map(bn),bn(ft.reduce((a,b)=>a+b,0))])}
+else if(R.t=='fund'){const l=S.pays.filter(x=>x.fid==R.fid&&inR(x.date)).sort((a,b)=>a.date<b.date?-1:1);
+b=T(['তারিখ','সদস্য','রশিদ','টাকা'],l.map(x=>[x.date,mname(x.mid),esc(x.rcpt||''),bn(x.amt)]),['','','মোট',bn(l.reduce((s,x)=>s+x.amt,0))]);
+if(R.fid!='m')b+='<h3 style="margin-top:14px">প্রতিশ্রুতি অবস্থা (সর্বমোট)</h3>'+(()=>{const X=S.members.map(m=>({m,pl:S.pledges[m.id+'|'+R.fid]||0,pd:sm(S.pays,x=>x.mid==m.id&&x.fid==R.fid)}));const tl=X.reduce((a,x)=>a+x.pl,0),tp=X.reduce((a,x)=>a+x.pd,0);return T(['সদস্য','প্রতিশ্রুতি','আদায়','অবস্থা (বকেয়া/অগ্রিম)'],X.map(x=>[x.m.name,bn(x.pl),bn(x.pd),st(x.pl-x.pd)]),['মোট',bn(tl),bn(tp),st(tl-tp)])})()}
+else if(R.t=='remit'){const l=S.remits.filter(x=>inR(x.date)).sort((a,b)=>a.date<b.date?-1:1);const ob=orgBal(R.to.slice(0,7));
+b=T(['তারিখ','ফান্ড','নোট','টাকা'],l.map(x=>[x.date,fname(x.fid),esc(x.note||''),bn(x.amt)]),['','','মোট',bn(l.reduce((s,x)=>s+x.amt,0))])+`<div style="margin-top:10px">মাসিক ইয়ানত নেসাব ${bn(S.quota)} টাকা। ${R.to.slice(0,7)} পর্যন্ত: ${st(ob)}</div>`}
+else if(R.t=='exp'){const l=S.exps.filter(x=>inR(x.date)).sort((a,b)=>a.date<b.date?-1:1);b=T(['তারিখ','বিবরণ','টাকা'],l.map(x=>[x.date,esc(x.note||''),bn(x.amt)]),['','মোট',bn(l.reduce((s,x)=>s+x.amt,0))])}
+else{const f=(a,g)=>sm(a,x=>g(x.date));const lt=d=>d<R.from,ir=d=>inR(d);
+const o=f(S.pays,lt)-f(S.exps,lt)-f(S.remits,lt),cc=f(S.pays,ir),ee=f(S.exps,ir),rr=f(S.remits,ir);
+b=T(['বিবরণ','টাকা'],[['শুরুতে হাতে (উদ্বৃত্ত)',bn(o)],['+ এই সময়ে আদায়',bn(cc)],['− ওয়ার্ডের খরচ',bn(ee)],['− সংগঠনকে প্রদান',bn(rr)]],['শেষে হাতে উদ্বৃত্ত',bn(o+cc-ee-rr)])+'<h3 style="margin-top:14px">ফান্ডভিত্তিক (এই সময়)</h3>'+T(['ফান্ড','আদায়','সংগঠনকে দেয়া'],S.funds.map(g=>[g.name,bn(sm(S.pays,x=>x.fid==g.id&&ir(x.date))),bn(sm(S.remits,x=>x.fid==g.id&&ir(x.date)))]),['মোট',bn(cc),bn(rr)])}
+return`<div class="card" id="rptbox">${c}<h3 style="margin-top:12px">ডাকবাংলা ওয়ার্ড — ${N[R.t]}${R.t=='fund'?' — '+esc(fname(R.fid)):''}${R.t=='person'?' — '+esc(mname(R.mid)):''}</h3><div class="mu" style="margin-bottom:8px">${mr?ml(M[0])+' থেকে '+ml(M[M.length-1]):mo?ml(R.m)+' পর্যন্ত':R.from+' থেকে '+R.to}</div>${b}</div>`}
+async function pdfSave(){const b=document.getElementById('rptbox');if(!b)return;
+let dl=null;try{dl=typeof claude!='undefined'?await claude.use('downloads'):null}catch(e){}
+if(!window.html2canvas||!window.jspdf){alert('PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।');return}
+document.body.classList.add('pdfmode');
+try{const cv=await html2canvas(b,{scale:2,backgroundColor:'#ffffff',ignoreElements:e=>e.classList&&e.classList.contains('ctl')});
+const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'});const w=190,h=cv.height*w/cv.width,ph=277,im=cv.toDataURL('image/jpeg',.92);let i=0;
+pdf.addImage(im,'JPEG',10,10,w,h);while(h-ph*(i+1)>0){i++;pdf.addPage();pdf.addImage(im,'JPEG',10,10-ph*i,w,h)}
+pdfReady(pdf.output('blob'),'dakbangla-'+R.t+'-'+new Date().toISOString().slice(0,10)+'.pdf',im,dl)}
+catch(e){if(!e||e.code!='declined')alert('PDF তৈরি হয়নি: '+((e&&e.message)||''))}
+finally{document.body.classList.remove('pdfmode')}}
+const BM=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'];
+function ml(ym){const[y,m]=ym.split('-');return BM[+m-1]+' '+bn(+y).replace(/[,٬]/g,'')}
+function prevM(ym){let[y,m]=ym.split('-').map(Number);m--;if(m<1){m=12;y--}return y+'-'+String(m).padStart(2,'0')}
+function pdfReady(blob,fn,im,dl){const f=new File([blob],fn,{type:'application/pdf'});window._pf={f,url:URL.createObjectURL(blob),fn,blob,dl};closeEd();
+const o=document.createElement('div');o.id='ov';o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9;overflow:auto;padding:20px 12px';
+o.innerHTML=`<div class="card" style="max-width:420px;margin:auto"><h3>PDF তৈরি হয়েছে</h3><img src="${im}" style="width:100%;border:1px solid var(--ln);max-height:240px;object-fit:cover;object-position:top"><div class="mu" style="margin:6px 0">${fn}</div><div class="mu">ডাউনলোডের পর ফোনের ফাইল/ডাউনলোড থেকে খুলে শেয়ার করতে পারবেন।</div><button style="margin:4px 4px 0 0" onclick="pdfDl()">ডাউনলোড</button><button style="background:var(--mu);margin-top:4px" onclick="closeEd()">বন্ধ</button></div>`;document.body.appendChild(o)}
+async function pdfShare(){const p=window._pf;try{if(navigator.canShare&&navigator.canShare({files:[p.f]}))await navigator.share({files:[p.f],title:p.fn});else alert('এই ব্রাউজারে সরাসরি শেয়ার সম্ভব নয়। "ডাউনলোড" চাপুন, তারপর ফাইল থেকে শেয়ার করুন।')}catch(e){if(!e||e.name!='AbortError')alert('শেয়ার করা যায়নি। ডাউনলোড করে শেয়ার করুন।')}}
+function pdfOpen(){const w=window.open(window._pf.url,'_blank');if(!w)alert('ব্রাউজারে খোলা যাচ্ছে না। "ডাউনলোড" ব্যবহার করুন।')}
+async function pdfDl(){const p=window._pf;try{await p.dl.save({filename:p.fn,data:p.blob})}catch(e){if(!e||e.code!='declined')alert('সংরক্ষণ হয়নি')}}
+function nextM(ym){let[y,m]=ym.split('-').map(Number);m++;if(m>12){m=1;y++}return y+'-'+String(m).padStart(2,'0')}
+function cmp(M){const inM=d=>M.includes(d.slice(0,7)),sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
+if(R.t=='cmpM'){let pt=null;const rows=[],t0=[0,0,0,0,0];
+M.forEach(m=>{const s=sums(m,1),cm=sm(S.pays,p=>p.fid=='m'&&p.date.slice(0,7)==m),ot=s.c-cm,due=m>=S.start?S.members.reduce((a,x)=>a+x.amt,0):0,e=sums(m),h=e.c-e.e-e.r;
+const d=pt==null?'—':(s.c>=pt?'▲ ':'▼ ')+bn(Math.abs(s.c-pt));pt=s.c;[due,cm,ot,s.e,s.r].forEach((v,i)=>t0[i]+=v);rows.push([ml(m),bn(due),bn(cm),bn(ot),bn(s.e),bn(s.r),bn(h),d])});
+return T(['মাস','ধার্য ইয়ানত','ইয়ানত আদায়','অন্য ফান্ড','খরচ','সংগঠনকে দেয়া','মাস শেষে হাতে','আগের মাসের তুলনায় মোট আদায়'],rows,['মোট',...t0.map(bn),'',''])}
+if(R.t=='cmpP'){const nm=M.filter(x=>x>=S.start).length,z=M[M.length-1];
+const L=S.members.map(m=>{const due=m.amt*nm,pd=sm(S.pays,p=>p.mid==m.id&&p.fid=='m'&&inM(p.date)),ot=sm(S.pays,p=>p.mid==m.id&&p.fid!='m'&&inM(p.date));return{m,due,pd,ot,pc:due?Math.round(pd/due*100):0,bal:calc(m.id,z).bal}}).sort((a,b)=>b.pc-a.pc);
+return T(['ক্রম','সদস্য','ধার্য','ইয়ানত আদায়','শতকরা','অন্য ফান্ড','মাস শেষে অবস্থা'],L.map((x,i)=>[bn(i+1),x.m.name,bn(x.due),bn(x.pd),bn(x.pc)+'%',bn(x.ot),st(x.bal)]),['','মোট',bn(sum(L,'due')),bn(sum(L,'pd')),'',bn(sum(L,'ot')),''])}
+if(R.t=='cmpF'){return T(['ফান্ড',...M.map(ml),'মোট'],S.funds.map(f=>{const v=M.map(m=>sm(S.pays,p=>p.fid==f.id&&p.date.slice(0,7)==m));return[f.name,...v.map(bn),bn(v.reduce((a,b)=>a+b,0))]}),['মোট',...M.map(m=>bn(sm(S.pays,p=>p.date.slice(0,7)==m))),bn(sm(S.pays,p=>inM(p.date)))])}
+const col=M.map(()=>0);let gt=0;
+const r=S.members.map(m=>{let rt=0;const cs=M.map((k,i)=>{const p=sm(S.pays,x=>x.mid==m.id&&x.fid=='m'&&x.date.slice(0,7)==k);col[i]+=p;rt+=p;return k<S.start?'—':`<span class="${p>=m.amt?'ok':'bad'}">${bn(p)}</span>`});gt+=rt;return[m.name,...cs,bn(rt)]});
+return T(['সদস্য',...M.map(ml),'মোট'],r,['মোট',...col.map(bn),bn(gt)])+'<div class="mu">লাল = ধার্যের চেয়ে কম আদায়, সবুজ = ধার্য পরিশোধিত</div>'}
+function toast(m){const o=document.createElement('div');o.style.cssText='position:fixed;left:12px;right:12px;bottom:80px;background:#222;color:#fff;padding:12px;border-radius:10px;z-index:30;text-align:center';o.textContent=m;document.body.appendChild(o);setTimeout(()=>o.remove(),4500)}
+window.alert=toast;
+function ask(msg,fn){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;padding:80px 16px';o.innerHTML=`<div class="card" style="max-width:360px;margin:auto"><div style="margin-bottom:12px">${msg}</div><div class="row"><button id="ay">হ্যাঁ</button><button id="an" style="background:var(--mu)">না</button></div></div>`;document.body.appendChild(o);o.querySelector('#ay').onclick=()=>{o.remove();fn()};o.querySelector('#an').onclick=()=>o.remove()}
+function closeEd(){document.querySelectorAll('#ov').forEach(e=>e.remove())}
+function defi(){const s=sums();let d=Math.max(0,-(s.c-s.e-s.r));S.funds.forEach(f=>{const x=S.pays.filter(p=>p.fid==f.id).reduce((a,p)=>a+p.amt,0)-S.remits.filter(r=>r.fid==f.id).reduce((a,p)=>a+p.amt,0);if(x<0)d-=x});return d}
+function delPay(id){const p=S.pays.find(x=>x.id==id);if(p&&p.amt>hand(p.fid))return alert('এই আদায় মুছলে হাতের টাকা মাইনাসে চলে যাবে। আগে সংগঠনকে প্রদান বা খরচের এন্ট্রি ঠিক করুন।');ask('মুছে ফেলবেন?',()=>{S.pays=S.pays.filter(x=>x.id!=id);save();render()})}
+function delMem(id){ask('সদস্য ও তার সব আদায় মুছে যাবে। নিশ্চিত?',()=>{S.members=S.members.filter(m=>m.id!=id);S.pays=S.pays.filter(p=>p.mid!=id);save();render()})}
+function delRem(id){ask('মুছে ফেলবেন?',()=>{S.remits=S.remits.filter(x=>x.id!=id);save();render()})}
+function delExp(id){ask('মুছে ফেলবেন?',()=>{S.exps=S.exps.filter(x=>x.id!=id);save();render()})}
+function saveEd(k,id){const x=({pay:S.pays,rem:S.remits,exp:S.exps,mem:S.members})[k].find(y=>y.id==id);const old={...x},d0=defi();
+if(k=='mem'){const n=$('e1').value.trim();if(!n)return alert('নাম লিখুন');Object.assign(x,{name:n,role:$('e2').value.trim(),amt:+$('e3').value||0})}
+else{const a=+$('e3').value;if(!a||a<=0)return alert('টাকা লিখুন');const d=$('e4').value;if(!d)return alert('তারিখ দিন');
+Object.assign(x,{amt:a,date:d});if(k=='pay'){x.mid=$('e1').value;x.rcpt=$('e5').value}else x.note=$('e5').value;if(k!='exp')x.fid=$('e2').value;
+if(defi()>d0){Object.assign(x,old);return alert('এই পরিবর্তনে হাতের টাকার চেয়ে বেশি প্রদান/খরচ হয়ে যাচ্ছে। টাকার পরিমাণ কমান।')}}
+save();closeEd();render()}
+async function pdfPage(){const a=document.getElementById('app');if(!a)return;
+let dl=null;try{dl=typeof claude!='undefined'?await claude.use('downloads'):null}catch(e){}
+if(!window.html2canvas||!window.jspdf){alert('PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট দেখে পেজ রিফ্রেশ করুন।');return}
+const tn=(tabs.find(t=>t[0]==tab)||['',''])[1];
+document.body.classList.add('pdfmode');
+try{const cv=await html2canvas(a,{scale:2,backgroundColor:'#ffffff',onclone:d=>{const x=d.getElementById('app');
+x.querySelectorAll('button,.ctl,[id=pm],[id=pf],[id=pa],[id=pd],[id=pr],[id=mn],[id=mr],[id=ma],[id=sm],[id=fn],[id=rf],[id=ra],[id=rd],[id=rn],[id=en],[id=ea],[id=ed],input[placeholder]').forEach(e=>e.remove());
+x.querySelectorAll('input,select').forEach(e=>{const s=d.createElement('span');s.textContent=e.tagName=='SELECT'?((e.options[e.selectedIndex]||{}).text||''):e.value;e.replaceWith(s)});
+x.querySelectorAll('.card').forEach(c=>{if(c.isConnected&&!c.querySelector('table,.ok,.bad,b'))c.remove()});
+const t=d.createElement('div');t.style.cssText='padding:4px 4px 10px';t.innerHTML='<div style="font-size:20px;font-weight:700">ডাকবাংলা ওয়ার্ড — ইয়ানত ও ফান্ড হিসাব</div><div class="mu">'+tn+' • '+new Date().toLocaleDateString('bn-BD')+'</div>';x.prepend(t)}});
+const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'});const w=190,h=cv.height*w/cv.width,ph=277,im=cv.toDataURL('image/jpeg',.92);let i=0;
+pdf.addImage(im,'JPEG',10,10,w,h);while(h-ph*(i+1)>0){i++;pdf.addPage();pdf.addImage(im,'JPEG',10,10-ph*i,w,h)}
+pdfReady(pdf.output('blob'),'dakbangla-'+tab+'-'+new Date().toISOString().slice(0,10)+'.pdf',im,dl)}
+catch(e){alert('PDF তৈরি হয়নি: '+((e&&e.message)||''))}
+finally{document.body.classList.remove('pdfmode')}}
+function pdfReady(blob,fn,im,dl){const rb=document.getElementById('rptbox')||document.getElementById('app');window._pf={blob,fn,dl,txt:'ডাকবাংলা ওয়ার্ড — ইয়ানত ও ফান্ড হিসাব\n'+(rb?rb.innerText:'')};closeEd();
+const o=document.createElement('div');o.id='ov';o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)';
+o.innerHTML=`<div style="display:flex;gap:8px;padding:10px;background:var(--card);border-bottom:1px solid var(--ln);align-items:center"><button onclick="pdfDl()">ডাউনলোড (PDF)</button><button onclick="pdfShare()">শেয়ার</button><button id="zm" style="background:var(--mu)" onclick="pdfZoom()">বড় করুন</button><button style="background:var(--mu);margin-left:auto" onclick="closeEd()">বন্ধ</button></div><div id="pv" style="flex:1;overflow:auto;background:#888;padding:8px"><img id="pvi" src="${im}" style="width:100%;display:block;background:#fff"></div><div class="mu" style="padding:6px 10px">${fn}</div>`;shareBar(o);document.body.appendChild(o)}
+function pdfZoom(){const i=document.getElementById('pvi'),z=i.style.width=='100%';i.style.width=z?'220%':'100%';document.getElementById('zm').textContent=z?'ছোট করুন':'বড় করুন'}
+async function pdfShare(){const p=window._pf;
+try{const f=new File([p.blob],p.fn,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:p.fn});return}}catch(e){if(e&&e.name=='AbortError')return}
+try{if(navigator.share){await navigator.share({title:p.fn,text:p.txt});return}}catch(e){if(e&&e.name=='AbortError')return}
+try{await navigator.clipboard.writeText(p.txt);return alert('সরাসরি শেয়ার সম্ভব হয়নি। রিপোর্টের লেখা কপি হয়েছে, WhatsApp বা মেসেজে পেস্ট করুন।')}catch(e){}
+const v=document.getElementById('pv');if(v){v.innerHTML='<textarea readonly style="width:100%;height:100%;background:#fff;color:#000;border:0;font:inherit">'+esc(p.txt)+'</textarea>';v.firstChild.select();alert('লেখাটি সিলেক্ট করে কপি করুন, তারপর পেস্ট করে পাঠান।')}}
+function shareBar(o){const t=window._pf.txt,s=t.length>800?t.slice(0,800)+'…\n(পূর্ণ রিপোর্ট PDF ফাইলে)':t,q=encodeURIComponent(s),sb=encodeURIComponent('ডাকবাংলা ওয়ার্ড — হিসাব রিপোর্ট'),st='display:inline-block;padding:10px 14px;border-radius:8px;background:var(--pr);color:#fff;text-decoration:none;font-weight:600;margin:0 6px 6px 0';
+const d=document.createElement('div');d.style.cssText='padding:8px 10px;background:var(--card);border-bottom:1px solid var(--ln)';
+d.innerHTML=`<div class="mu" style="margin-bottom:6px">লেখা হিসেবে পাঠান:</div><a style="${st}" href="https://wa.me/?text=${q}" target="_blank" rel="noopener">WhatsApp</a><a style="${st}" href="mailto:?subject=${sb}&body=${q}">ইমেইল</a><a style="${st}" href="sms:?&body=${q}">SMS</a><button style="margin:0 6px 6px 0;background:var(--mu)" onclick="pdfCopy()">কপি</button>`;o.children[0].after(d)}
+async function pdfCopy(){try{await navigator.clipboard.writeText(window._pf.txt);alert('রিপোর্টের লেখা কপি হয়েছে')}catch(e){pdfShare()}}
+function pdfReady(blob,fn,im,dl){const rb=document.getElementById('rptbox')||document.getElementById('app');window._pf={blob,fn,dl,link:'',txt:'ডাকবাংলা ওয়ার্ড — ইয়ানত ও ফান্ড হিসাব\n'+(rb?rb.innerText:'')};closeEd();
+const o=document.createElement('div');o.id='ov';o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)';
+const sb='white-space:nowrap;padding:9px 12px;font-size:14px',g=sb+';background:var(--mu)';
+o.innerHTML=`<div style="display:flex;gap:6px;padding:8px;background:var(--card);border-bottom:1px solid var(--ln)"><button style="${sb}" onclick="pdfDl()">⬇ ডাউনলোড</button><button style="${sb}" onclick="pdfSheet()">🔗 শেয়ার</button><button id="zm" style="${g}" onclick="pdfZoom()">বড়</button><button style="${g};margin-left:auto" onclick="closeEd()">✕</button></div><div id="pv" style="flex:1;overflow:auto;background:#888;padding:8px"><img id="pvi" src="${im}" style="width:100%;display:block;background:#fff"></div><div id="sh" style="display:none;position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--ln);border-radius:14px 14px 0 0;padding:14px;box-shadow:0 -4px 16px rgba(0,0,0,.25)"></div>`;document.body.appendChild(o)}
+function pdfZoom(){const i=document.getElementById('pvi'),z=i.style.width=='100%';i.style.width=z?'220%':'100%';document.getElementById('zm').textContent=z?'ছোট':'বড়'}
+function pdfSheet(){const s=document.getElementById('sh');s.style.display='block';s.innerHTML='<div class="mu">লিংক তৈরি হচ্ছে…</div>';makeLink()}
+async function makeLink(){const p=window._pf,s=document.getElementById('sh');let note='';
+if(!p.link){try{const as=await claude.use('assets');if(!as)throw 0;const r=await as.upload(new File([p.blob],p.fn,{type:'application/pdf'}));p.link=new URL(r.url,location.href).href}catch(e){note='লিংক তৈরি করা যায়নি (এই ভিউতে ফাইল আপলোড সম্ভব নয়)। লেখা হিসেবে পাঠাতে পারবেন।'}}
+const t=p.link?'ডাকবাংলা ওয়ার্ড — হিসাব রিপোর্ট (PDF): '+p.link:(p.txt.length>800?p.txt.slice(0,800)+'…':p.txt),q=encodeURIComponent(t),sb=encodeURIComponent('ডাকবাংলা ওয়ার্ড — হিসাব রিপোর্ট'),st='display:inline-block;padding:10px 14px;border-radius:8px;background:var(--pr);color:#fff;text-decoration:none;font-weight:600;margin:0 6px 8px 0';
+s.innerHTML=`<div style="font-weight:700;margin-bottom:6px">${p.link?'PDF-এর লিংক শেয়ার':'শেয়ার'}</div>${p.link?`<div class="mu" style="word-break:break-all;margin-bottom:8px">${esc(p.link)}</div>`:''}${note?`<div class="bad" style="margin-bottom:8px">${note}</div>`:''}<a style="${st}" href="https://wa.me/?text=${q}" target="_blank" rel="noopener">WhatsApp</a><a style="${st}" href="mailto:?subject=${sb}&body=${q}">ইমেইল</a><a style="${st}" href="sms:?&body=${q}">SMS</a><button style="margin:0 6px 8px 0;background:var(--mu)" onclick="pdfCopy2()">কপি</button><button style="margin-bottom:8px;background:var(--mu)" onclick="document.getElementById('sh').style.display='none'">বন্ধ</button>${p.link?'<div class="mu">লিংক খুলতে প্রাপকের এই অ্যাপ/পেজের অ্যাক্সেস থাকতে হবে।</div>':''}`}
+async function pdfCopy2(){const p=window._pf;try{await navigator.clipboard.writeText(p.link||p.txt);alert('কপি হয়েছে')}catch(e){alert('কপি করা যায়নি')}}
+function pdfReady(blob,fn,im,dl){const rb=document.getElementById('rptbox')||document.getElementById('app');window._pf={blob,fn,dl,link:'',txt:'ডাকবাংলা ওয়ার্ড — ইয়ানত ও ফান্ড হিসাব\n'+(rb?rb.innerText:'')};closeEd();
+const o=document.createElement('div');o.id='ov';o.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:9;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)';
+const sb='white-space:nowrap;padding:9px 12px;font-size:14px',g=sb+';background:var(--mu)';
+o.innerHTML=`<div style="display:flex;gap:6px;padding:8px;background:var(--card);border-bottom:1px solid var(--ln);align-items:center"><button style="${sb}" onclick="pdfDl()">⬇ ডাউনলোড</button><button style="${sb}" onclick="pdfSheet()">🔗 শেয়ার</button><button id="zm" style="${g}" onclick="pdfZoom()">বড়</button><span class="mu" style="margin-left:auto;white-space:nowrap">PDF</span><button style="${g}" onclick="closeEd()">✕</button></div><div id="pv" style="flex:1;overflow:auto;background:#777;padding:10px"><div id="pgs" style="width:100%"><div class="mu" style="color:#fff">পৃষ্ঠা তৈরি হচ্ছে…</div></div></div><div id="sh" style="display:none;position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--ln);border-radius:14px 14px 0 0;padding:14px;box-shadow:0 -4px 16px rgba(0,0,0,.25)"></div>`;document.body.appendChild(o);
+const m=new Image();m.onload=()=>{const N=Math.max(1,Math.ceil(m.naturalHeight/m.naturalWidth*190/277-0.001));let h='';for(let i=0;i<N;i++)h+=`<div style="margin:0 auto 10px;background:#fff;aspect-ratio:210/297;padding:4.76%;box-sizing:border-box;position:relative;box-shadow:0 1px 6px rgba(0,0,0,.5)"><div style="overflow:hidden;aspect-ratio:190/277"><img src="${im}" style="width:100%;display:block;margin-top:-${(i*277/190*100).toFixed(3)}%"></div><div style="position:absolute;right:8px;bottom:3px;font-size:11px;color:#555">${bn(i+1)} / ${bn(N)}</div></div>`;const pg=document.getElementById('pgs');if(pg)pg.innerHTML=h};m.src=im}
+function pdfZoom(){const p=document.getElementById('pgs'),z=p.style.width=='100%';p.style.width=z?'220%':'100%';document.getElementById('zm').textContent=z?'ছোট':'বড়'}
+function vBak(){return`<div class="card"><h3>ব্যাকআপ</h3><div class="mu">নিচের লেখা কপি করে নিরাপদ জায়গায় রাখুন। ফোন বদলালে পেস্ট করে ফিরিয়ে আনুন।</div>
+<textarea id="bk" style="width:100%;height:120px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:8px">${JSON.stringify(S).replace(/</g,'&lt;')}</textarea>
+<button onclick="navigator.clipboard&&navigator.clipboard.writeText($('bk').value)">কপি</button>
+<button onclick="restore()">রিস্টোর</button></div>`}
+function restore(){try{const d=JSON.parse($('bk').value);if(!d.members)throw 0;S=d;save();alert('ফিরে এসেছে');go('rep')}catch(e){alert('লেখাটি সঠিক নয়')}}
+render();
+</script><script>
+/* স্বাধীন (Android/PWA) সংস্করণ: ডাউনলোড ও শেয়ার */
+async function pdfDl(){const p=window._pf;if(!p)return;if(p.dl){try{await p.dl.save({filename:p.fn,data:p.blob});return}catch(e){}}
+const u=URL.createObjectURL(p.blob),a=document.createElement('a');a.href=u;a.download=p.fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
+const _origSheet=pdfSheet;
+window.pdfSheet=async function(){const p=window._pf;
+try{const f=new File([p.blob],p.fn,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:p.fn});return}}catch(e){if(e&&e.name=='AbortError')return}
+_origSheet()};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body></html>
